@@ -1,16 +1,29 @@
+"""
+graph.py - SyDB tables  ->  heterogeneous graph tensors.
+
+Nodes   : every object (row) of every object (XML element) of every populated section.
+Features: per-table dense vector, NEVER uses names / IDs / free text.
+            numeric  -> robust z-score (median/MAD, clipped +-10) + missing flag
+            boolean  -> 0/1 + missing flag
+            category -> rarity  -ln(freq) in its column + missing flag
+            reference-> [present, resolved]
+            derived  -> KP-order sign, length, position inside the track, length mismatch
+Edges   : typed reference edges (+reverse) inferred from *_ID / *_ID_List columns,
+          'next'/'prev' geometry edges along each track with signed ln-distance attribute.
+"""
 import re
 import numpy as np
 import pandas as pd
 from collections import defaultdict
 from sydb.loader import is_ref_null, split_list, to_num, to_bool, is_null
- 
+
 KP_POINT = re.compile(r"^Kp\.Value$")
 KP_BEGIN, KP_END = "Kp_Begin.Value", "Kp_End.Value"
 REF_COL = re.compile(r"(_ID$|_ID_List$|_List$|_IDs$)", re.I)
 SKIP_COL = re.compile(r"(Corrected_Trolley|Corrected_Gap|Object Reference|^Object|Adjustment|^DM_|\.Measurable|"
                       r"\.Position_Locked|Comment|Description|Remark)", re.I)
- 
- 
+
+
 # ----------------------------------------------------------------------------------------
 def _name_score(stem, section):
     """How well does a column stem (SSP, Track, Next_Up_Block, Remote_IO ...) match a section name?
@@ -31,16 +44,16 @@ def _name_score(stem, section):
     if len(a) >= 3 and (b.startswith(a) or a in b):
         return 2
     return 0
- 
- 
+
+
 class Spec:
     """Structure that is fixed for a schema (computed once from a reference project)."""
- 
+
     def __init__(self, tables):
         self.tables = [t for t, d in tables.items() if len(d) > 0]
         self.rebind(tables)
         self._learn(tables)
- 
+
     def rebind(self, tables):
         """(Re)compute node offsets and name lookup for a project with the same schema."""
         self.offset, n = {}, 0
@@ -57,7 +70,7 @@ class Spec:
         for k, t in enumerate(self.tables):
             self.node_table[self.offset[t]:self.offset[t] + len(tables[t])] = k
         return self
- 
+
     def _learn(self, tables):
         # column roles
         self.cols = {}
@@ -119,19 +132,19 @@ class Spec:
         for t in self.tables:
             r = self.cols[t]
             self.dims[t] = 2 * len(r["num"]) + 2 * len(r["bool"]) + 2 * len(r["cat"]) + 2 * len(r["ref"]) + 5
- 
- 
+
+
 # ----------------------------------------------------------------------------------------
 def _kp_cols(d):
     if KP_BEGIN in d.columns and KP_END in d.columns:
         return KP_BEGIN, KP_END
     return None
- 
- 
+
+
 def _num_series(s):
     return pd.Series([to_num(v) for v in s], dtype="float64")
- 
- 
+
+
 def build_graph(tables, spec):
     """Return dict of numpy arrays: feats{table}, edge_src, edge_dst, edge_rel, edge_attr."""
     feats, nodepos = {}, {}
@@ -211,7 +224,7 @@ def build_graph(tables, spec):
                 der[i, 4] = float(pp < ex[0] or pp > ex[1])               # outside own track
         cols = np.column_stack(cols + [der]) if cols else der
         feats[t] = cols.astype(np.float32)
- 
+
     # ---------------- edges
     src, dst, rel, attr = [], [], [], []
     R = len(spec.rels)
@@ -243,8 +256,8 @@ def build_graph(tables, spec):
         src.append(b[2]); dst.append(a[2]); rel.append(2 * R + 1); attr.append(-f)      # b -> a : prev
     return dict(feats=feats, src=np.array(src), dst=np.array(dst), rel=np.array(rel),
                 attr=np.array(attr, dtype=np.float32))
- 
- 
+
+
 def conform(tables, spec):
     """Make a new project's tables match the trained schema (missing sheets/columns -> empty)."""
     out, missing = {}, []
@@ -261,8 +274,8 @@ def conform(tables, spec):
                 missing += [f"{t}.{c}" for c in add]
         out[t] = d.reset_index(drop=True)
     return out, missing
- 
- 
+
+
 def union_spec(list_of_tables):
     """Learn ONE schema (column roles, reference targets) from several projects, so every project
     gets the same feature layout. Returns the master Spec; use spec_for() per project."""
@@ -272,8 +285,8 @@ def union_spec(list_of_tables):
             secs.setdefault(t, []).append(d)
     union = {t: pd.concat(ds, ignore_index=True) for t, ds in secs.items()}
     return Spec(union)
- 
- 
+
+
 def spec_for(master, tables):
     """Project-specific copy of the master Spec (own node numbering and ID lookup) plus the
     project's tables conformed to the master schema."""

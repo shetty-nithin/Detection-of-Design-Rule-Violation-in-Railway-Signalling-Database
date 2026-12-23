@@ -1,11 +1,24 @@
+"""
+loader.py - read a SyDB (XML) and return clean tables.
+
+  load_xml(path)  -> {section: DataFrame}  one table per first-level XML sections
+                     (Signals, Platforms, Tracks ...), one row per object, one column per field.
+  load_sydb(path) -> the same tables after the hygiene rules below.
+
+  1. keep sections that contain at least one object
+  2. text "None" and empty strings become missing values
+  3. a few administrative sections (tool configuration, generation parameters, I/O mapping
+     tables, ...) can be excluded through EXCLUDE_SECTIONS
+  4. duplicate column names are made unique; completely empty rows are dropped
+"""
+
 import os, pickle, re, time
 import pandas as pd
 import xml.etree.ElementTree as ET
- 
+
 EXCLUDE_SECTIONS = {"Tools_Configuration", "LM_Configurations", "Generation_Parameters", "LM_Memorisations"}
 NULL_TOKENS = {"", "none", "null", "nan"}
- 
- 
+
 def _clean(v):
     if v is None:
         return None
@@ -13,11 +26,9 @@ def _clean(v):
         v = v.strip()
         return v if v != "" else None
     return v
- 
- 
+
 NOT_DEFINED = "_Not_Defined"      # placeholder tags such as PSD_ID_Not_Defined  (= "no reference")
- 
- 
+
 def _flatten(elem, prefix, out):
     """Flatten the children of one XML object into {column: [values]}.
        <Track_ID>2</Track_ID>                    -> Track_ID            = 2
@@ -39,8 +50,7 @@ def _flatten(elem, prefix, out):
             out[prefix + tag] = [(g.text or "").strip() for g in kids if not g.tag.endswith(NOT_DEFINED)]
         else:                                                           # structured list / group
             _flatten(k, prefix + tag + "/", out)
- 
- 
+
 def load_xml(path):
     """SyDB XML -> {section name: DataFrame}. Section = first-level element (e.g. Signals);
     one row per object inside it. Attributes ID and Name become columns '.ID' and '.Name'."""
@@ -59,8 +69,7 @@ def load_xml(path):
             rows.append({k: (";".join(v) if v else None) for k, v in d.items()})
         raw[sec.tag] = pd.DataFrame(rows)
     return raw
- 
- 
+
 def apply_hygiene(raw):
     tables = {}
     for name, df in raw.items():
@@ -83,8 +92,7 @@ def apply_hygiene(raw):
         d = d[d.notna().any(axis=1)].reset_index(drop=True)
         tables[name] = d.astype(object).where(d.notna(), None)
     return tables
- 
- 
+
 def load_sydb(path, cache=True, verbose=True):
     """Load one SyDB XML -> clean tables. A pickle cache (<file>.sydbcache) makes re-runs fast."""
     cache_file = path + ".sydbcache"
@@ -109,8 +117,7 @@ def load_sydb(path, cache=True, verbose=True):
         except Exception:
             pass
     return tables
- 
- 
+
 # ---------- small value helpers used everywhere ----------
 def is_null(v):
     if v is None:
@@ -121,16 +128,14 @@ def is_null(v):
     except Exception:
         pass
     return isinstance(v, str) and v.strip().lower() in NULL_TOKENS
- 
- 
+
 def is_ref_null(v):
     """null or the SyDT placeholder '0' / 'None' used for 'no link'."""
     if is_null(v):
         return True
     s = str(v).strip()
     return s in ("0", "0.0", "None", "none")
- 
- 
+
 def to_num(v, default=None):
     if is_null(v):
         return default
@@ -140,8 +145,7 @@ def to_num(v, default=None):
         return float(str(v).replace(",", ".").split("::")[0])
     except Exception:
         return default
- 
- 
+
 def to_bool(v):
     """True / False / None (unknown)."""
     if isinstance(v, bool):
@@ -154,8 +158,7 @@ def to_bool(v):
     if s in ("false", "0", "no", "n"):
         return False
     return None
- 
- 
+
 def split_list(v):
     """'A;B;C' / 'A, B' / ['A'] -> ['A','B','C'] without placeholders."""
     if is_null(v):

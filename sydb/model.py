@@ -1,9 +1,10 @@
+"""model.py - rule-conditioned relational GNN (plain PyTorch, no PyG needed)."""
 import torch, torch.nn as nn, torch.nn.functional as F
- 
- 
+
+
 class RGCNLayer(nn.Module):
     """R-GCN with basis decomposition and a scalar edge attribute (signed ln-distance)."""
- 
+
     def __init__(self, d, n_rel, n_bases=8):
         super().__init__()
         self.B, self.d = n_bases, d
@@ -12,7 +13,7 @@ class RGCNLayer(nn.Module):
         self.ea = nn.Parameter(torch.randn(n_rel, d) * 0.1)          # edge-attr weight per relation
         self.self_lin = nn.Linear(d, d)
         self.norm = nn.LayerNorm(d)
- 
+
     def forward(self, h, src, dst, rel, attr, deg_inv):
         N = h.size(0)
         hb = torch.einsum("nd,bde->nbe", h, self.V)                   # N x B x d
@@ -20,8 +21,8 @@ class RGCNLayer(nn.Module):
         msg = (hb[src] * w.unsqueeze(-1)).sum(1) + attr.unsqueeze(1) * self.ea[rel]
         agg = torch.zeros(N, self.d, device=h.device).index_add_(0, dst, msg) * deg_inv.unsqueeze(1)
         return self.norm(h + F.relu(agg + self.self_lin(h)))
- 
- 
+
+
 class RuleGNN(nn.Module):
     def __init__(self, dims, n_rel, n_rules, d=64, layers=2, zr=16, dropout=0.1):
         super().__init__()
@@ -33,7 +34,7 @@ class RuleGNN(nn.Module):
         self.head = nn.Sequential(nn.Linear(d + zr, d), nn.ReLU(), nn.Dropout(dropout), nn.Linear(d, 1))
         self.n_rules = n_rules
         self.d = d
- 
+
     def embed(self, feats, offsets, N, src, dst, rel, attr):
         h = torch.zeros(N, self.d)
         for t in self.tables:
@@ -45,7 +46,7 @@ class RuleGNN(nn.Module):
         for L in self.layers:
             h = L(h, src, dst, rel, attr, deg_inv)
         return h
- 
+
     def forward(self, h):
         """h: N x d  ->  logits N x R (one score per object per rule)."""
         outs = []

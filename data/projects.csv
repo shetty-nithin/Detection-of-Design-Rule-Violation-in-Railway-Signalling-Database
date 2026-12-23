@@ -1,0 +1,5 @@
+project_id,xml_path,label_path,group,notes
+abidjan,data/abidjan/sydb.xml,data/abidjan/labels.xlsx,-,-
+bhopal,data/bhopal/sydb.xml,data/bhopal/labels.xlsx,lineA,-
+indore, data/indore/sydb.xml, data/indore/labels.xlsx,-,-
+lyon, data/lyon/sydb.xml, data/lyon/labels.xlsx,-,-

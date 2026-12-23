@@ -1,16 +1,17 @@
+"""data.py - load all real projects (XML + label sheet) into graphs and a rule-label matrix."""
 import os
 import numpy as np, pandas as pd, torch
 from sydb.loader import load_sydb
 from sydb.graph import union_spec, spec_for, build_graph
 from sydb.labels import read_label_table
- 
- 
+
+
 def tensors(G):
     return dict(feats={t: torch.from_numpy(x) for t, x in G["feats"].items()},
                 src=torch.from_numpy(G["src"]).long(), dst=torch.from_numpy(G["dst"]).long(),
                 rel=torch.from_numpy(G["rel"]).long(), attr=torch.from_numpy(G["attr"]))
- 
- 
+
+
 def discover(data_dir="data", projects_csv=None):
     """Projects either from a CSV (project_id,xml_path,label_path,group) or from folders
     data/<name>/sydb.xml + data/<name>/labels.xlsx."""
@@ -28,12 +29,12 @@ def discover(data_dir="data", projects_csv=None):
     if not out:
         raise SystemExit(f"no projects found in {data_dir} (need <name>/sydb.xml and <name>/labels.xlsx)")
     return out
- 
- 
+
+
 class Project:
     pass
- 
- 
+
+
 def load_all(projects, exclude_rules=(), verbose=True):
     raw = [load_sydb(p["xml"], verbose=False) for p in projects]
     master = union_spec(raw)

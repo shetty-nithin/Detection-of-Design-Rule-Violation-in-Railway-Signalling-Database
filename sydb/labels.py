@@ -1,9 +1,11 @@
+"""labels.py - read one project's label sheet (Excel: A = rule name, B = OK/NOK, C = comment).
+A header row ("Rules", "Result", "Comments") is skipped. Empty / other results = unlabelled."""
 import re
 import pandas as pd
- 
+
 EXT_HINT = re.compile(r"(SyCR|SyRS|RTI\b|SP_RULE|customer|SIG_RS)", re.I)
- 
- 
+
+
 def read_label_table(path):
     """DataFrame with columns rule, y (1 = NOK, 0 = OK, -1 = unlabelled), comment, ext_hint."""
     df = pd.read_excel(path, header=None, usecols="A:C", names=["rule", "res", "comment"])
@@ -15,8 +17,8 @@ def read_label_table(path):
     df["comment"] = df["comment"].astype(str).where(df["comment"].notna(), "")
     df["ext_hint"] = df["comment"].map(lambda s: bool(EXT_HINT.search(s)))
     return df.drop_duplicates("rule", keep="first").reset_index(drop=True)[["rule", "y", "comment", "ext_hint"]]
- 
- 
+
+
 def read_labels(path, rules=None):
     """{rule: 1 | 0 | None}. If `rules` is given, unknown names are reported."""
     t = read_label_table(path)
